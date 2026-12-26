@@ -2,8 +2,8 @@ name: Jazz Guitarist News to Telegram
 
 on:
   schedule:
-    # 매일 한국시간 오전 9시 (UTC 00:00)
-    - cron: "0 0 * * *"
+    # 매일 한국시간 오전 8시 45분 (UTC 23:45)
+    - cron: "45 23 * * *"
   workflow_dispatch:
     inputs:
       days:

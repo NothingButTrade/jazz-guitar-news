@@ -112,7 +112,20 @@ class TelegramNotifier:
             "disable_web_page_preview": disable_web_page_preview,
         }
         response = requests.post(url, json=payload, timeout=self.timeout)
-        response.raise_for_status()
+        if not response.ok:
+            detail = ""
+            try:
+                err_json = response.json()
+                detail = err_json.get("description", "")
+            except ValueError:
+                detail = response.text[:300]
+            logger.error(
+                "Telegram API HTTP %s 오류 (chat_id=%s): %s",
+                response.status_code,
+                self.chat_id,
+                detail or "상세 메시지 없음",
+            )
+            response.raise_for_status()
         data = response.json()
         if not data.get("ok"):
             raise RuntimeError(f"Telegram API error: {data}")

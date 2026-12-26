@@ -1,0 +1,61 @@
+name: Jazz Guitarist News to Telegram
+
+on:
+  schedule:
+    # 매일 한국시간 오전 9시 (UTC 00:00)
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "최근 N일 이내 소식 수집"
+        required: false
+        default: "7"
+      dry_run:
+        description: "미리보기만 실행 (텔레그램 발송 안 함)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect-and-send:
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      DAYS_LOOKBACK: ${{ inputs.days || '7' }}
+      MAX_ITEMS_PER_RUN: "20"
+      NOTIFY_MODE: "digest"
+      ENABLE_KO_NEWS: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run news collector
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python main.py --dry-run
+          else
+            python main.py
+          fi
+
+      - name: Commit updated seen_news.db
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          if [ -f data/seen_news.db ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/seen_news.db
+            git diff --staged --quiet || (git commit -m "chore: update seen_news.db" && git push)
+          fi

@@ -8,8 +8,10 @@ import sys
 
 from src.collector import collect_news
 from src.config import DB_PATH, load_artists, load_settings
+from src.itunes_collector import collect_itunes_albums
 from src.notifier import TelegramNotifier, format_messages
 from src.storage import NewsStore
+from src.tour_collector import collect_tour_events
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,6 +65,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="발송 형식 선택 (digest: 묶음 / single: 개별).",
     )
     parser.add_argument(
+        "--album-days",
+        type=int,
+        default=None,
+        help="iTunes 신보 검색 기간 (기본값: .env의 ALBUM_DAYS_LOOKBACK, 30일).",
+    )
+    parser.add_argument(
+        "--no-tour",
+        action="store_true",
+        help="공식 홈페이지 투어 일정 크롤링을 건너뜁니다.",
+    )
+    parser.add_argument(
+        "--no-itunes",
+        action="store_true",
+        help="iTunes Search API 신보 수집을 건너뜁니다.",
+    )
+    parser.add_argument(
+        "--no-rss",
+        action="store_true",
+        help="Google News RSS 보조 수집을 건너뜁니다.",
+    )
+    parser.add_argument(
         "--no-ko",
         action="store_true",
         help="한국어 뉴스 검색을 건너뜁니다.",
@@ -92,9 +115,13 @@ def main() -> int:
         return 0
 
     days_lookback = args.days if args.days is not None else settings.days_lookback
+    album_days = args.album_days if args.album_days is not None else settings.album_days_lookback
     max_items = args.max_items if args.max_items is not None else settings.max_items_per_run
     notify_mode = args.mode or settings.notify_mode
     enable_ko = False if args.no_ko else settings.enable_ko_news
+    enable_tour = False if args.no_tour else settings.enable_tour_crawl
+    enable_itunes = False if args.no_itunes else settings.enable_itunes_albums
+    enable_rss = False if args.no_rss else settings.enable_google_rss
 
     artists = load_artists(include_all=args.include_all, artist_filter=args.artist)
     if not artists:
@@ -102,20 +129,52 @@ def main() -> int:
         return 1
 
     logging.info(
-        "수집 시작: 아티스트 %d명 | 최근 %d일 | 한국어 검색=%s",
+        "수집 시작: 아티스트 %d명 | 공식홈페이지=%s | iTunes신보=%s(%d일) | GoogleRSS=%s(%d일, KO=%s)",
         len(artists),
+        "ON" if enable_tour else "OFF",
+        "ON" if enable_itunes else "OFF",
+        album_days,
+        "ON" if enable_rss else "OFF",
         days_lookback,
         "ON" if enable_ko else "OFF",
     )
 
-    items = collect_news(
-        artists=artists,
-        days_lookback=days_lookback,
-        enable_ko_news=enable_ko,
-        request_timeout=settings.request_timeout,
-        request_delay=settings.request_delay,
-    )
-    logging.info("수집된 관련 소식: %d건", len(items))
+    deduped = {}
+    if enable_tour:
+        tour_items = collect_tour_events(
+            artists=artists,
+            request_timeout=settings.request_timeout,
+            request_delay=max(0.5, settings.request_delay),
+        )
+        logging.info("[공식 홈페이지] 예정 공연 수집: %d건", len(tour_items))
+        for item in tour_items:
+            deduped[item.uid] = item
+
+    if enable_itunes:
+        album_items = collect_itunes_albums(
+            artists=artists,
+            days_lookback=album_days,
+            request_timeout=settings.request_timeout,
+            request_delay=1.0,
+        )
+        logging.info("[iTunes Search] 신보/발매 예정 수집: %d건", len(album_items))
+        for item in album_items:
+            deduped[item.uid] = item
+
+    if enable_rss:
+        rss_items = collect_news(
+            artists=artists,
+            days_lookback=days_lookback,
+            enable_ko_news=enable_ko,
+            request_timeout=settings.request_timeout,
+            request_delay=settings.request_delay,
+        )
+        logging.info("[Google RSS] 엄격 필터 통과 소식: %d건", len(rss_items))
+        for item in rss_items:
+            deduped[item.uid] = item
+
+    items = sorted(deduped.values(), key=lambda x: x.published_at, reverse=True)
+    logging.info("전체 통합 소식(중복 제거 후): %d건", len(items))
 
     store = NewsStore(DB_PATH)
     unseen_items = store.filter_unseen(items)

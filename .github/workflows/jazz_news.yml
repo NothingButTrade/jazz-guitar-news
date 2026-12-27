@@ -26,9 +26,13 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       DAYS_LOOKBACK: ${{ inputs.days || '7' }}
+      ALBUM_DAYS_LOOKBACK: "30"
       MAX_ITEMS_PER_RUN: "20"
       NOTIFY_MODE: "digest"
       ENABLE_KO_NEWS: "true"
+      ENABLE_TOUR_CRAWL: "true"
+      ENABLE_ITUNES_ALBUMS: "true"
+      ENABLE_GOOGLE_RSS: "true"
 
     steps:
       - name: Checkout repository

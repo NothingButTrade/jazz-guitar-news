@@ -95,6 +95,108 @@ MEDIA_KEYWORDS = (
     "라이브 영상",
 )
 
+MUSIC_CONTEXT_KEYWORDS = (
+    "guitar",
+    "guitarist",
+    "jazz",
+    "fusion",
+    "funk",
+    "blues",
+    "music",
+    "musician",
+    "band",
+    "trio",
+    "quartet",
+    "quintet",
+    "album",
+    "tour",
+    "concert",
+    "festival",
+    "jazzfest",
+    "vinyl",
+    "grammy",
+    "blue note",
+    "기타",
+    "기타리스트",
+    "재즈",
+    "퓨전",
+    "펑크",
+    "블루스",
+    "음악",
+    "밴드",
+    "음반",
+    "앨범",
+    "공연",
+    "내한",
+    "페스티벌",
+)
+
+# 과거 공연 리뷰/후기/부고/회고 등 예정 공연·신보와 무관한 기사 제외
+PAST_EVENT_KEYWORDS = (
+    "review",
+    "recap",
+    "retrospective",
+    "flashback",
+    "throwback",
+    "in memoriam",
+    "obituary",
+    "dies at",
+    "died",
+    "passed away",
+    "remembering",
+    "last night",
+    "last week",
+    "last month",
+    "yesterday",
+    "performed at",
+    "played at",
+    "took the stage",
+    "was honored",
+    "photos from",
+    "highlights from",
+    "look back",
+    "looking back",
+    "years ago",
+    "공연 후기",
+    "공연 리뷰",
+    "후기",
+    "리뷰",
+    "별세",
+    "추모",
+    "지난 공연",
+    "성료",
+    "마쳤다",
+    "열렸다",
+    "열렸던",
+)
+
+UPCOMING_SIGNALS = (
+    "upcoming",
+    "announces",
+    "announce",
+    "announced",
+    "dates",
+    "tickets",
+    "ticket",
+    "on sale",
+    "presale",
+    "lineup",
+    "will perform",
+    "to perform",
+    "set to",
+    "coming to",
+    "returns to",
+    "tour dates",
+    "예정",
+    "발표",
+    "예매",
+    "오픈",
+    "일정",
+    "라인업",
+    "티켓",
+    "내한",
+)
+
 CATEGORY_LABELS = {
     "concert": "🎤 공연/투어",
     "album": "💿 앨범/신곡",
@@ -180,10 +282,48 @@ def _contains_keyword(text: str, keyword: str) -> bool:
     return keyword in text
 
 
-def matches_artist(artist: Artist, title: str, summary: str = "") -> bool:
+def _contains_term(text: str, term: str) -> bool:
+    t = term.strip().lower()
+    if not t:
+        return False
+    if t.isascii():
+        return re.search(rf"\b{re.escape(t)}\b", text) is not None
+    return t in text
+
+
+def has_music_context(title: str, summary: str = "") -> bool:
     blob = f"{title} {summary}".lower()
-    candidates = [artist.name, *artist.aliases]
-    return any(term.lower() in blob for term in candidates if term.strip())
+    return any(_contains_keyword(blob, kw) for kw in MUSIC_CONTEXT_KEYWORDS)
+
+
+def is_past_event_article(title: str, summary: str = "") -> bool:
+    title_lower = title.lower()
+    if any(_contains_keyword(title_lower, kw) for kw in PAST_EVENT_KEYWORDS):
+        # 제목에 명확한 신규 공연/티켓 발표 신호가 함께 있지 않으면 SKIP
+        if not any(_contains_keyword(title_lower, sig) for sig in UPCOMING_SIGNALS):
+            return True
+    return False
+
+
+def matches_artist(artist: Artist, title: str, summary: str = "") -> bool:
+    # 1순위: 제목에 정식 아티스트명이 정확히(단어 경계) 포함되면 통과
+    title_lower = title.lower()
+    summary_lower = summary.lower()
+    blob = f"{title_lower} {summary_lower}"
+
+    if _contains_term(title_lower, artist.name):
+        return True
+
+    # 2순위: 본문 요약에 정식 이름이 포함된 경우 음악/재즈 문맥이 함께 있어야 통과
+    if _contains_term(summary_lower, artist.name) and has_music_context(title, summary):
+        return True
+
+    # 3순위: 별칭/밴드명으로 매칭될 때는 반드시 제목 또는 요약에 음악 문맥이 함께 있어야 통과
+    for alias in artist.aliases:
+        if _contains_term(blob, alias) and has_music_context(title, summary):
+            return True
+
+    return False
 
 
 def is_music_relevant(title: str, summary: str = "") -> bool:
@@ -262,9 +402,13 @@ def parse_rss_items(
             continue
         if not is_music_relevant(title, summary):
             continue
+        if is_past_event_article(title, summary):
+            continue
 
-        published_at = parse_entry_datetime(entry) or current
-        if published_at < cutoff:
+        published_at = parse_entry_datetime(entry)
+        if published_at is None:
+            continue
+        if published_at < cutoff or published_at > current + timedelta(days=1):
             continue
 
         category = classify_category(title, summary)

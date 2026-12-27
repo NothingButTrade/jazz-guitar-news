@@ -21,13 +21,51 @@ from src.storage import NewsStore
 class TestCollectorAndNotifier(unittest.TestCase):
     def test_load_core_artists_includes_benson_and_klugh(self) -> None:
         artists = load_artists(include_all=False)
-        names = {a.name for a in artists}
-        self.assertIn("George Benson", names)
-        self.assertIn("Earl Klugh", names)
-        self.assertIn("Eric Krasno", names)
-        self.assertIn("Acoustic Alchemy", names)
-        self.assertIn("Wolfgang Muthspiel", names)
-        self.assertIn("Kevin Eubanks", names)
+        by_name = {a.name: a for a in artists}
+        self.assertIn("George Benson", by_name)
+        self.assertIn("Earl Klugh", by_name)
+        self.assertIn("Eric Krasno", by_name)
+        self.assertIn("Acoustic Alchemy", by_name)
+        self.assertIn("Wolfgang Muthspiel", by_name)
+        self.assertIn("Kevin Eubanks", by_name)
+        self.assertNotIn("Shakti", by_name["John McLaughlin"].aliases)
+
+    def test_skips_unrelated_alias_and_past_events_and_missing_date(self) -> None:
+        now = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
+        recent = (now - timedelta(days=1)).strftime("%a, %d %b %Y %H:%M:%S GMT")
+
+        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>Shakti launches new regional transit program - Daily Local</title>
+            <link>https://example.com/shakti-noise</link>
+            <pubDate>{recent}</pubDate>
+            <description>Shakti announced a live broadcast event for transit riders.</description>
+          </item>
+          <item>
+            <title>John McLaughlin Live Concert Review: A Memorable Night - JazzDaily</title>
+            <link>https://example.com/past-review</link>
+            <pubDate>{recent}</pubDate>
+            <description>John McLaughlin performed last night in London.</description>
+          </item>
+          <item>
+            <title>John McLaughlin Announces 2027 World Tour Dates - JazzTimes</title>
+            <link>https://example.com/missing-date</link>
+            <description>John McLaughlin tour dates announced.</description>
+          </item>
+          <item>
+            <title>John McLaughlin Announces 2027 European Tour Dates - JazzTimes</title>
+            <link>https://example.com/valid-upcoming</link>
+            <pubDate>{recent}</pubDate>
+            <description>Legendary jazz guitarist John McLaughlin announces spring concert tour.</description>
+          </item>
+        </channel></rss>
+        """.encode("utf-8")
+
+        artist = Artist(name="John McLaughlin", genre="Jazz Fusion", aliases=["Mahavishnu Orchestra"])
+        items = parse_rss_items(xml, artist=artist, days_lookback=7, lang="en", now=now)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].link, "https://example.com/valid-upcoming")
 
     def test_clean_title_and_source(self) -> None:
         title, source = clean_title_and_source(

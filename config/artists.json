@@ -2,7 +2,7 @@
   "artists": [
     { "name": "John Scofield", "genre": "Modern Jazz", "aliases": [], "core": true, "enabled": true },
     { "name": "Pat Metheny", "genre": "Modern Jazz", "aliases": ["Pat Metheny Group"], "core": true, "enabled": true },
-    { "name": "John McLaughlin", "genre": "Jazz Fusion", "aliases": ["Mahavishnu Orchestra", "Shakti"], "core": true, "enabled": true },
+    { "name": "John McLaughlin", "genre": "Jazz Fusion", "aliases": ["Mahavishnu Orchestra"], "core": true, "enabled": true },
     { "name": "Mike Stern", "genre": "Jazz Fusion", "aliases": [], "core": true, "enabled": true },
     { "name": "Scott Henderson", "genre": "Jazz Fusion", "aliases": ["Tribal Tech"], "core": true, "enabled": true },
     { "name": "Wayne Krantz", "genre": "Jazz Fusion", "aliases": [], "core": true, "enabled": true },

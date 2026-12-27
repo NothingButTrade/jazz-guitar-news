@@ -32,10 +32,11 @@ def format_single_message(item: NewsItem) -> str:
     source = html.escape(item.source)
     link = html.escape(item.link, quote=True)
     date_str = _fmt_date(item.published_at)
+    note_line = f"\n💬 {html.escape(item.note)}" if item.note else ""
 
     return (
         f"<b>{item.category_label} | {artist}</b> <i>({genre})</i>\n"
-        f"<a href=\"{link}\">{title}</a>\n"
+        f"<a href=\"{link}\">{title}</a>{note_line}\n"
         f"📅 {date_str} · {source}"
     )
 
@@ -64,9 +65,10 @@ def format_digest_messages(items: Sequence[NewsItem]) -> List[str]:
             source = html.escape(item.source)
             link = html.escape(item.link, quote=True)
             date_str = _fmt_date(item.published_at)
-            blocks.append(
-                f"• <b>{artist}</b>: <a href=\"{link}\">{title}</a> ({date_str}, {source})"
-            )
+            line = f"• <b>{artist}</b>: <a href=\"{link}\">{title}</a> ({date_str}, {source})"
+            if item.note:
+                line += f"\n   ↳ {html.escape(item.note)}"
+            blocks.append(line)
 
     messages: List[str] = []
     current = header

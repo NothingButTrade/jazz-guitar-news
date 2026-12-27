@@ -39,6 +39,9 @@ class Artist:
 class Settings:
     telegram_bot_token: str
     telegram_chat_id: str
+    gemini_api_key: str
+    gemini_model: str
+    enable_gemini: bool
     days_lookback: int
     album_days_lookback: int
     max_items_per_run: int
@@ -59,6 +62,9 @@ def load_settings() -> Settings:
     return Settings(
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+        enable_gemini=_parse_bool(os.getenv("ENABLE_GEMINI"), default=True),
         days_lookback=max(1, int(os.getenv("DAYS_LOOKBACK", "7"))),
         album_days_lookback=max(1, int(os.getenv("ALBUM_DAYS_LOOKBACK", "30"))),
         max_items_per_run=max(1, int(os.getenv("MAX_ITEMS_PER_RUN", "20"))),

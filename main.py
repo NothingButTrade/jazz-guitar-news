@@ -8,6 +8,7 @@ import sys
 
 from src.collector import collect_news
 from src.config import DB_PATH, load_artists, load_settings
+from src.gemini_filter import filter_and_translate_with_gemini
 from src.itunes_collector import collect_itunes_albums
 from src.notifier import TelegramNotifier, format_messages
 from src.storage import NewsStore
@@ -86,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Google News RSS 보조 수집을 건너뜁니다.",
     )
     parser.add_argument(
+        "--no-gemini",
+        action="store_true",
+        help="Gemini 2.5 Flash 검증/번역 단계를 건너뜁니다.",
+    )
+    parser.add_argument(
         "--no-ko",
         action="store_true",
         help="한국어 뉴스 검색을 건너뜁니다.",
@@ -122,6 +128,7 @@ def main() -> int:
     enable_tour = False if args.no_tour else settings.enable_tour_crawl
     enable_itunes = False if args.no_itunes else settings.enable_itunes_albums
     enable_rss = False if args.no_rss else settings.enable_google_rss
+    enable_gemini = False if args.no_gemini else settings.enable_gemini
 
     artists = load_artists(include_all=args.include_all, artist_filter=args.artist)
     if not artists:
@@ -191,6 +198,26 @@ def main() -> int:
         logging.info("시드 완료: %d건을 발송 없이 기록했습니다.", saved)
         return 0
 
+    dropped_by_gemini = []
+    if enable_gemini and settings.gemini_api_key:
+        logging.info(
+            "[Gemini] %s로 미발송 소식 %d건 검증/한국어 정리 중...",
+            settings.gemini_model,
+            len(to_process),
+        )
+        to_process, dropped_by_gemini = filter_and_translate_with_gemini(
+            items=to_process,
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+        )
+        logging.info(
+            "[Gemini] 결과: 유지 %d건 | 제외 %d건",
+            len(to_process),
+            len(dropped_by_gemini),
+        )
+    elif enable_gemini:
+        logging.info("[Gemini] GEMINI_API_KEY가 설정되지 않아 검증/번역을 건너뜁니다.")
+
     if args.dry_run:
         messages = format_messages(to_process, mode=notify_mode)
         print("\n" + "=" * 60)
@@ -202,14 +229,26 @@ def main() -> int:
         print("\n" + "=" * 60)
         return 0
 
+    if not to_process:
+        if dropped_by_gemini:
+            store.mark_seen(dropped_by_gemini)
+        logging.info("Gemini 검증 후 보낼 신규 소식이 없습니다.")
+        return 0
+
     notifier = TelegramNotifier(
         bot_token=settings.telegram_bot_token,
         chat_id=settings.telegram_chat_id,
         timeout=settings.request_timeout,
     )
     sent_count = notifier.send_news(to_process, mode=notify_mode)
-    store.mark_seen(to_process)
-    logging.info("전송 완료: 메시지 %d개 (기사 %d건 기록)", sent_count, len(to_process))
+    # 제외된 오탐 기사도 DB에 기록해 다음 실행 시 토큰 중복 소모 방지
+    store.mark_seen([*to_process, *dropped_by_gemini])
+    logging.info(
+        "전송 완료: 메시지 %d개 (발송 %d건 + 제외기록 %d건)",
+        sent_count,
+        len(to_process),
+        len(dropped_by_gemini),
+    )
     return 0
 
 

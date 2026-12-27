@@ -217,6 +217,7 @@ class NewsItem:
     category: str
     summary: str = ""
     lang: str = "en"
+    note: str = ""
 
     @property
     def category_label(self) -> str:

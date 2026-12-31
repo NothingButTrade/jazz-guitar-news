@@ -11,6 +11,7 @@ from typing import List, Sequence
 import requests
 
 from .collector import NewsItem
+from .token_tracker import extract_usage_from_rest, record_token_usage
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +150,13 @@ def filter_and_translate_with_gemini(
             return item_list, []
 
         data = response.json()
+        record_token_usage(
+            project="jazz-guitar-news",
+            stage="filter_and_translate",
+            model=model,
+            usage=extract_usage_from_rest(data),
+            input_mode="text",
+        )
         text = (
             data.get("candidates", [{}])[0]
             .get("content", {})
